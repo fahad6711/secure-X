@@ -1,0 +1,85 @@
+.root{
+    -fx-background-color: #0f0f10;
+    -fx-font-size: 16px;
+}
+
+/* TEXT */
+
+.label{
+    -fx-text-fill: #e6e6e6;
+    -fx-font-size: 20px;
+}
+
+/* BUTTONS */
+
+.button{
+    -fx-background-color: #1f1f22;
+    -fx-text-fill: #e6e6e6;
+    -fx-font-size: 16px;
+    -fx-border-color: #2c2c30;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.button:hover{
+    -fx-background-color: #2b2b30;
+}
+
+.button:pressed{
+    -fx-background-color: #3a3a40;
+}
+
+/* INPUT FIELDS */
+
+.text-field,
+.password-field{
+    -fx-background-color: #18181b;
+    -fx-text-fill: #e6e6e6;
+    -fx-border-color: #2c2c30;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-font-size: 16px;
+}
+
+/* INPUT FOCUS */
+
+.text-field:focused,
+.password-field:focused{
+    -fx-border-color: #4c8bf5;
+}
+
+/* SCROLL PANE */
+
+.scroll-pane{
+    -fx-background-color: transparent;
+}
+
+.scroll-pane .viewport{
+    -fx-background-color: transparent;
+}
+.hbox{
+    -fx-background-color: #18181b;
+    -fx-border-color: #2c2c30;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 10;
+}
+.dialog-pane{
+    -fx-background-color:#0f0f10;
+}
+
+.dialog-pane .label{
+    -fx-text-fill:#e6e6e6;
+}
+
+.dialog-pane .text-field,
+.dialog-pane .password-field{
+    -fx-background-color:#18181b;
+    -fx-text-fill:#e6e6e6;
+    -fx-border-color:#2c2c30;
+}
+
+.dialog-pane .button{
+    -fx-background-color:#1f1f22;
+    -fx-text-fill:#e6e6e6;
+}
