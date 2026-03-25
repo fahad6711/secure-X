@@ -1,0 +1,367 @@
+BEGINNER-FRIENDLY CODEBASE EXPLANATION
+Project: SecureX Password Manager (Java + JavaFX)
+
+============================================================
+1) BIG PICTURE: WHAT THIS APP DOES
+============================================================
+
+SecureX is a desktop password manager.
+It lets a user:
+- Create a master password (first run)
+- Log in with that master password
+- Store credentials (service, username, password)
+- Search, delete, copy, backup, and restore credentials
+- Reset master password using a recovery key
+
+Important files created by the app:
+- auth.dat  -> stores authentication and key-protection data
+- vault.dat -> stores encrypted credentials
+- backup/*.enc -> backup copies of vault.dat
+
+So conceptually:
+- auth.dat = "who can unlock"
+- vault.dat = "the encrypted secret data"
+
+============================================================
+2) FOLDER STRUCTURE IN SIMPLE WORDS
+============================================================
+
+src/app
+- App entry point (starts the JavaFX app)
+
+src/ui
+- All screens and dialogs users see
+
+src/auth
+- Login/setup/recovery logic
+
+src/crypto
+- Encryption, decryption, key derivation helpers
+
+src/security
+- Key-related helpers + random password generator
+
+src/storage
+- Save/load credential data to file
+
+src/service
+- Business logic around credential list (add/delete/search)
+
+src/backup
+- Backup and restore functionality
+
+============================================================
+3) APP STARTUP FLOW (STEP BY STEP)
+============================================================
+
+Main class: src/app.SecureXApp.java
+
+What happens on launch:
+1. JavaFX starts and calls Main.start(Stage stage)
+2. App creates AuthManager (which extends AuthService)
+3. It checks if auth.dat exists
+4. If auth.dat does NOT exist:
+   - Show SetupView
+5. If auth.dat exists:
+   - Show LoginView
+6. Loads stylesheet (theme.css), sets window title and min size
+
+This is the first decision in the entire app.
+
+============================================================
+4) FIRST-TIME SETUP FLOW
+============================================================
+
+UI class: src/ui/SetupView.java
+Backend class: src/auth/AuthService.java
+
+User enters:
+- Master Password
+- Confirm Master Password
+
+When "Create Vault" is clicked:
+- UI checks both passwords match
+- Calls auth.createAuth(password)
+
+Inside createAuth:
+1. Validate password is not empty
+2. Generate random VEK (Vault Encryption Key)
+3. Generate random Recovery Key (shown to user once)
+4. Generate salts
+5. Hash master password and recovery key using PBKDF2
+6. Derive keys from master/recovery
+7. Encrypt (wrap) the VEK twice:
+   - once with master-derived key
+   - once with recovery-derived key
+8. Save everything into auth.dat
+
+Then UI shows a warning dialog with recovery key.
+You must save it, because app cannot recover it later.
+
+============================================================
+5) LOGIN FLOW
+============================================================
+
+UI class: src/ui/LoginView.java
+Backend class: src/auth/AuthService.java
+
+User enters master password and clicks Login.
+
+Login code does:
+1. verifyPassword(password)
+   - compares hash of input with stored hash
+   - updates failure counters
+   - lockout if threshold exceeded
+2. deriveVaultKey(password)
+   - if current format is V2, derive master access key and decrypt wrapped VEK
+3. Create VaultManager with decrypted VEK
+4. Open DashboardView
+
+If wrong password:
+- stays on login
+- shows invalid message
+
+If currently locked out:
+- error tells how many seconds remain
+
+============================================================
+6) WHY THERE IS A VEK (KEY IDEA)
+============================================================
+
+VEK = Vault Encryption Key.
+
+Without VEK model, vault would be directly tied to master password.
+With VEK model:
+- Vault encrypted by VEK
+- VEK is protected by master password and recovery key
+
+Benefit:
+- You can reset master password using recovery key
+- Vault data can stay intact because same VEK continues to encrypt vault
+
+============================================================
+7) FORGOT PASSWORD / RECOVERY FLOW
+============================================================
+
+UI class: src/ui/ForgotPasswordController.java
+Backend class: src/auth/AuthService.java
+
+User provides:
+- Recovery key
+- New master password
+- Confirm new password
+
+Flow:
+1. Validate fields
+2. Confirm reset action (dialog)
+3. Run reset in background Task (so UI does not freeze)
+4. Backend verifies recovery key
+5. Backend decrypts VEK using recovery-derived key
+6. Backend re-wraps same VEK with new master-derived key
+7. auth.dat updated
+8. User can login with new password
+
+Vault data is not deleted in this design.
+
+============================================================
+8) DASHBOARD FLOW (MAIN APP SCREEN)
+============================================================
+
+UI class: src/ui/DashboardView.java
+Service class: src/service/VaultManager.java
+
+Dashboard features:
+- Search credentials
+- Add credentials
+- Delete credentials
+- Hold to reveal password
+- Copy password to clipboard
+- Backup vault
+- Restore backup
+
+How list is loaded:
+- VaultManager constructor loads decrypted credentials from vault.dat
+
+Search:
+- case-insensitive contains on service or username
+
+Delete:
+- remove credential object from list
+- save vault immediately
+
+============================================================
+9) ADD CREDENTIAL DIALOG
+============================================================
+
+UI class: src/ui/AddCredentialDialog.java
+Helper: src/security/PasswordGenerator.java
+
+Fields:
+- Service
+- Username
+- Password
+
+Buttons:
+- Hold (temporary reveal)
+- Generate Password (random length 16)
+- Add
+
+On Add:
+- calls manager.add(service, username, password)
+- manager saves vault right away
+
+============================================================
+10) HOW CREDENTIALS ARE STORED (IMPORTANT)
+============================================================
+
+Classes:
+- src/storage/Credential.java (model)
+- src/storage/VaultStorageService.java (file IO + crypto)
+- src/storage/VaultService.java (wrapper with key)
+
+Save process:
+1. Convert List<Credential> to serialized bytes (ObjectOutputStream)
+2. Base64 encode bytes into string
+3. Encrypt string using AES-GCM with vault key
+4. Write encrypted result to vault.dat
+5. Write is atomic-style (temp file + move)
+
+Load process:
+1. Read encrypted string from vault.dat
+2. Decrypt with vault key
+3. Base64 decode
+4. Deserialize bytes back to List<Credential>
+
+If vault.dat missing:
+- returns empty list
+
+============================================================
+11) BACKUP AND RESTORE
+============================================================
+
+Class: src/backup/BackupService.java
+
+Backup:
+- copy vault.dat to backup folder
+- name includes timestamp
+- extension .enc
+- add metadata row to backup/backup_index.tsv:
+  filename, time, size, sha256
+
+Restore:
+- list backups
+- choose one in dialog
+- confirm overwrite
+- copy selected backup over vault.dat
+- reload credentials in dashboard
+
+============================================================
+12) CRYPTOGRAPHY EXPLAINED SIMPLY
+============================================================
+
+Class: src/crypto/CryptoService.java
+
+Algorithms used:
+- PBKDF2WithHmacSHA256 for key derivation/hash
+- AES/GCM/NoPadding for encryption/decryption
+
+Parameters in code:
+- PBKDF2 iterations: 65536
+- Derived key length: 256 bits
+- GCM IV: 12 bytes
+- GCM tag length: 128 bits
+
+Other security helper:
+- generateSalt() creates 16 random bytes
+
+Class: src/security/KeyManager.java
+- generateVek() -> random 32-byte AES key
+- generateRecoveryKey() -> random URL-safe string
+- encryptVek()/decryptVek() -> wrap/unwrap VEK
+
+============================================================
+13) LOCKOUT LOGIC
+============================================================
+
+In AuthService:
+- Max password attempts: 3
+- Max recovery attempts: 5
+- Lockout duration: 5 minutes
+
+State stored in auth.dat:
+- failedPasswordAttempts
+- failedRecoveryAttempts
+- lockUntilEpochMs
+
+So lockout persists across app restarts.
+
+============================================================
+14) LEGACY FORMAT MIGRATION
+============================================================
+
+AuthService supports older auth.dat formats.
+If old format is detected and login succeeds:
+1. decrypt vault with old method
+2. generate new VEK + recovery key
+3. re-encrypt vault using VEK model
+4. write new V2 auth format
+5. keep rollback backup for safety
+
+After migration:
+- app can show new recovery key to user once
+
+============================================================
+15) MODULE FILE
+============================================================
+
+src/module-info.java declares:
+- requires javafx.controls
+- requires java.desktop
+- exports app
+
+java.desktop is needed for some desktop features.
+
+============================================================
+16) IMPORTANT DESIGN NOTES (FOR BEGINNERS)
+============================================================
+
+- UI classes are directly creating service objects.
+  This is simple but more tightly coupled.
+
+- VaultManager stores list in memory and writes full list after add/delete.
+
+- Credential has setters (mutable object).
+
+- No external database; everything is local files.
+
+- No cloud/account server.
+
+============================================================
+17) HOW TO READ THIS CODEBASE EFFECTIVELY
+============================================================
+
+Best order to study:
+1. Main.java (startup routing)
+2. SetupView + LoginView (entry flows)
+3. AuthService (core auth and keys)
+4. DashboardView + AddCredentialDialog (main user actions)
+5. VaultManager (business logic)
+6. VaultStorageService + CryptoService (actual secure persistence)
+7. BackupService (backup/restore)
+8. ForgotPasswordController (recovery reset)
+
+If you follow this order, you will understand the app end-to-end.
+
+============================================================
+18) ONE-PAGE MENTAL MODEL
+============================================================
+
+- Setup creates authentication + protected VEK
+- Login verifies user and unlocks VEK
+- VEK decrypts vault.dat into credential list
+- Dashboard edits list (add/delete/search/copy/reveal)
+- Every change saves encrypted vault
+- Backup copies encrypted vault file
+- Recovery key can re-protect same VEK under a new master password
+
+That is the full core architecture.

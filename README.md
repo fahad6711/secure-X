@@ -1,7 +1,7 @@
-# PassX Password Manager
+# SecureX Password Manager
 
 ## What this is
-PassX is a desktop JavaFX password manager. It stores credentials in an encrypted local vault (`vault.dat`) protected by a master password, with optional encrypted file backups in `backup/`.
+SecureX is a desktop JavaFX password manager. It stores credentials in an encrypted local vault (`vault.dat`) protected by a master password, with optional encrypted file backups in `backup/`.
 
 ## Application type
 - Java desktop app using JavaFX (`javafx.controls`)
@@ -32,12 +32,12 @@ PassX is a desktop JavaFX password manager. It stores credentials in an encrypte
 - JavaFX SDK matching your JDK
 
 ## How to run
-If you already have `passx.jar` and JavaFX available:
+If you already have `securex.jar` and JavaFX available:
 
 ```bash
 java --module-path /path/to/javafx-sdk/lib \
   --add-modules javafx.controls \
-  -jar passx.jar
+  -jar securex.jar
 ```
 
 Run from source (example, Linux/macOS):
@@ -45,7 +45,7 @@ Run from source (example, Linux/macOS):
 ```bash
 mkdir -p out
 javac --module-path /path/to/javafx-sdk/lib --add-modules javafx.controls -d out $(find src -name "*.java")
-java --module-path /path/to/javafx-sdk/lib --add-modules javafx.controls -cp out app.Main
+java --module-path /path/to/javafx-sdk/lib --add-modules javafx.controls -cp out app.SecureXApp
 ```
 
 ## Usage

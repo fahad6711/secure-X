@@ -41,7 +41,7 @@ public class DashboardView {
 
     private HBox createTitleBar() {
 
-        Label title = new Label("PASSX VAULT");
+        Label title = new Label("SecureX");
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);

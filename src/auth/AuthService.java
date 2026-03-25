@@ -416,7 +416,7 @@ public class AuthService {
 
         Path temp = Files.createTempFile(parent, "auth_", ".tmp");
         try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(temp), StandardCharsets.UTF_8))) {
-            p.store(writer, "PassX auth data");
+            p.store(writer, "SecureX auth data");
             writer.flush();
             replaceAtomically(temp, target);
         } catch (Exception ex) {

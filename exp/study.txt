@@ -1,0 +1,187 @@
+SecureX STUDY NOTES
+
+1) Project Overview
+- SecureX is a Java 17 + JavaFX desktop password manager.
+- It stores encrypted credentials in vault.dat and authentication metadata in auth.dat.
+- It includes login, setup, forgot-password recovery, and encrypted backup/restore features.
+
+2) Main Components
+- app.SecureXApp.java starts the app and chooses SetupView or LoginView based on auth.dat existence.
+- ui/SetupView.java handles first-time master password setup and displays recovery key once.
+- ui/LoginView.java handles master login and opens DashboardView.
+- ui/ForgotPasswordController.java handles recovery-key password reset flow.
+- ui/DashboardView.java handles credential list, add/delete/search, backup, and restore actions.
+- auth/AuthService.java implements authentication, lockout, VEK logic, migration, and recovery reset.
+- auth/AuthManager.java is a compatibility wrapper over AuthService.
+- security/KeyManager.java handles VEK generation and VEK wrap/unwrap with derived keys.
+- crypto/CryptoService.java handles PBKDF2 key derivation and AES-GCM encryption/decryption.
+- service/VaultManager.java manages in-memory credentials and persistence save/reload.
+- storage/VaultService.java provides VEK-based vault load/save operations.
+- storage/VaultStorageService.java performs encrypted vault.dat read/write with atomic writes.
+- backup/BackupService.java exports and restores encrypted vault backups.
+
+3) Security Architecture (Current)
+- New architecture uses a random Vault Encryption Key (VEK).
+- VEK encrypts/decrypts vault.dat.
+- Master password does not directly encrypt vault.dat anymore.
+- Master password derives an access key using PBKDF2WithHmacSHA256 + saltMaster.
+- Recovery key derives an access key using PBKDF2WithHmacSHA256 + saltRecovery.
+- VEK is wrapped twice:
+  - encryptedVekMaster + ivMaster using master-derived key.
+  - encryptedVekRecovery + ivRecovery using recovery-derived key.
+- auth.dat stores only hashes, salts, encrypted VEK blobs, and IVs.
+- Plaintext master password, recovery key, and VEK are never stored on disk.
+
+4) auth.dat Structure (V2)
+- authVersion=2
+- masterPasswordHash
+- recoveryKeyHash
+- saltMaster
+- saltRecovery
+- encryptedVekMaster
+- encryptedVekRecovery
+- ivMaster
+- ivRecovery
+- failedPasswordAttempts
+- failedRecoveryAttempts
+- lockUntilEpochMs
+
+5) Setup Flow
+- User enters and confirms master password.
+- System generates:
+  - random VEK (AES-256 key bytes)
+  - random recovery key (URL-safe Base64 string)
+  - unique master and recovery salts
+- System hashes master and recovery secrets with PBKDF2.
+- System encrypts VEK with both derived keys.
+- System writes auth.dat atomically.
+- Recovery key is shown once in a warning dialog.
+
+6) Login Flow
+- User enters master password.
+- Password hash verification is done first.
+- If valid and auth format is V2:
+  - derive master access key using saltMaster
+  - decrypt encryptedVekMaster using ivMaster
+  - use recovered VEK to decrypt vault.dat
+- If legacy format is detected:
+  - perform secure migration to VEK model after successful old-password validation.
+
+7) Recovery (Forgot Password) Flow
+- User opens Forgot Password screen.
+- User enters recovery key + new master password + confirmation.
+- Recovery hash is verified without exposing hints.
+- Recovery-derived key unwraps VEK.
+- New master-derived key re-wraps same VEK.
+- auth.dat is updated atomically with new master hash/salt and new encryptedVekMaster/ivMaster.
+- vault.dat is not deleted in this architecture.
+- Existing credentials remain intact after password reset.
+
+8) Migration Strategy (Legacy -> V2)
+- Legacy formats supported:
+  - colon-delimited old line format
+  - hash-only property format without VEK fields
+- On first successful legacy login:
+  - decrypt existing vault with old password-derived key
+  - generate new VEK and new recovery key
+  - re-encrypt vault with VEK
+  - write auth.dat in V2 format
+- Migration safety:
+  - backup copy of current vault is made
+  - rollback path restores vault if migration fails
+  - migration recovery key is surfaced to user once (via login flow)
+
+9) Cryptography Notes
+- Key derivation: PBKDF2WithHmacSHA256, 65536 iterations, 256-bit key length.
+- Encryption: AES/GCM/NoPadding with random 12-byte IV.
+- Each encryption uses a fresh IV; IV is stored alongside ciphertext.
+- Tampered ciphertext or wrong key causes decryption failure (safe fail).
+
+10) File Safety and Reliability
+- auth.dat writes use temp file + atomic move fallback.
+- vault.dat writes use temp file + atomic move fallback.
+- try-with-resources is used across file/stream operations.
+- Missing vault.dat is handled as empty vault for load operations.
+- Corrupted auth.dat or vault.dat throws controlled exceptions.
+- Read-only filesystem failures are handled through exceptions (no silent corruption).
+
+11) Backup System
+- BackupService copies encrypted vault.dat to backup/*.enc.
+- Metadata tracked in backup/backup_index.tsv.
+- Restore copies selected backup over current vault.dat.
+- Restored vault remains decryptable with same VEK path.
+
+12) Lockout Policy
+- Password lockout threshold is 3 failed attempts.
+- Recovery lockout threshold is 5 failed attempts.
+- Lockout duration is 5 minutes.
+- Lockout state is stored in auth.dat fields.
+
+13) UI Behavior Notes
+- Forgot Password screen runs reset in a background Task thread to avoid UI freeze.
+- Dialogs are centered relative to owner stage.
+- Setup and migration both show critical recovery key warnings.
+
+14) Command Notes
+- Compile:
+  javac --module-path /usr/share/openjfx/lib --add-modules javafx.controls -d out $(find src -name "*.java")
+- Run:
+  java --module-path /usr/share/openjfx/lib --add-modules javafx.controls -cp out app.SecureXApp
+
+15) Alias and Launcher Notes
+- Alias configured in ~/.zshrc:
+  alias runsecurex="/home/fahad/Music/password-manager/run_securex.sh"
+- Launcher script path:
+  /home/fahad/Music/password-manager/run_securex.sh
+- Script behavior:
+  - Compiles project if out/ classes are missing.
+  - Launches JavaFX app.
+  - Prints friendly message when DISPLAY is unavailable (headless terminal).
+
+16) Test Coverage Summary
+- Authentication tests:
+  - correct login pass
+  - wrong password fail
+  - lockout threshold pass
+- Recovery tests:
+  - wrong recovery key blocked
+  - reset with correct recovery key pass
+  - old password fails and new password works
+  - data retained after reset in VEK architecture
+- Migration tests:
+  - legacy auth format upgraded to V2
+  - data preserved during migration
+  - recovery key issued after migration
+- Crypto integrity tests:
+  - wrong key cannot decrypt VEK
+  - tampered encrypted VEK fails safely
+- File safety tests:
+  - corrupted auth handled
+  - missing mandatory fields handled
+  - read-only filesystem handled
+  - no partial .tmp remnants
+- Backup tests:
+  - create backup pass
+  - restore backup pass
+
+17) Common Failure Cause and Meaning
+- Error: "Unable to open DISPLAY"
+- Meaning: JavaFX needs a graphical desktop session.
+- Fix: Run from a normal desktop terminal (not headless shell/SSH without X forwarding).
+
+18) Practical Checklist Before Demo/Submission
+- Ensure out/ contains fresh compiled classes.
+- Ensure auth.dat and vault.dat are in expected state for scenario.
+- Keep recovery key saved securely for demo reset flow.
+- Verify runsecurex works from GUI terminal.
+- Re-run smoke test: login, add, backup, restore, recovery reset.
+
+19) Key Security Principles Applied
+- Separation of duties: access secrets wrap VEK; VEK encrypts data.
+- Confidentiality: no plaintext secrets stored.
+- Integrity: AES-GCM authentication tag detection on tampering.
+- Availability: migration rollback and atomic writes reduce data-loss risk.
+
+20) Important Reminder
+- In the upgraded VEK model, recovery reset should preserve vault data.
+- Deleting vault during recovery reset is for the old reset model, not this VEK model.

@@ -1,0 +1,463 @@
+TITLE: Guided Learning Document – Java Password Manager
+
+---
+
+0. JAVA PREREQUISITES (VERY IMPORTANT)
+
+Before explaining the project, these are the Java concepts you need.
+
+- Classes and Objects  
+Simple explanation:  
+A class is a blueprint. An object is a real thing made from that blueprint.  
+Small example:  
+`class Car { String color; }` creates a blueprint. `Car c = new Car();` creates an object.  
+Where this appears in this project:  
+`AuthService`, `VaultManager`, `Credential`, `LoginView`, `DashboardView` are classes. Objects are created with `new` throughout the UI and service flow.
+
+- Methods and Parameters  
+Simple explanation:  
+A method is an action a class can do. Parameters are inputs to that action.  
+Small example:  
+`int add(int a, int b) { return a + b; }`  
+Where this appears in this project:  
+`verifyPassword(String password)`, `add(String service, String user, String pass)`, `save(List<Credential> credentials, SecretKey key)`.
+
+- Constructors  
+Simple explanation:  
+A constructor runs when an object is created. It sets up initial state.  
+Small example:  
+`Person(String name) { this.name = name; }`  
+Where this appears in this project:  
+`LoginView(Stage stage)`, `DashboardView(Stage stage, VaultManager manager)`, `VaultManager(SecretKey key)`.
+
+- Access Modifiers (public, private)  
+Simple explanation:  
+`public` means visible from anywhere. `private` means only inside that class.  
+Small example:  
+`public void show()` vs `private void helper()`  
+Where this appears in this project:  
+Public APIs: `AuthService` methods. Private helpers: `loadRecord()`, `parseV2()`, `replaceAtomically()`.
+
+- Static vs Instance  
+Simple explanation:  
+Static belongs to the class itself. Instance belongs to each object.  
+Small example:  
+`Math.max()` is static. `person.getName()` is instance.  
+Where this appears in this project:  
+Static utility methods in `CryptoService`, `KeyManager`, `BackupService`, `VaultStorageService`. Instance methods in `VaultManager`, `LoginView`, `SetupView`.
+
+- Exception Handling (try-catch)  
+Simple explanation:  
+Use `try-catch` to handle errors safely (file errors, wrong data, crypto failures).  
+Small example:  
+`try { readFile(); } catch (Exception e) { ... }`  
+Where this appears in this project:  
+All major flows use try-catch, especially setup/login actions, backup/restore actions, and file read/write in auth/storage classes.
+
+- File Handling (read/write)  
+Simple explanation:  
+Programs read data from files and write data back to files.  
+Small example:  
+Write: `Files.writeString(path, data)`  
+Read: `new BufferedReader(new FileReader(file))`  
+Where this appears in this project:  
+`auth.dat`, `vault.dat`, `backup/backup_index.tsv`, backup `.enc` files.
+
+- Basic OOP (Encapsulation)  
+Simple explanation:  
+Encapsulation means hiding internal details and exposing only needed methods.  
+Small example:  
+Keep fields private; use getters/setters or service methods.  
+Where this appears in this project:  
+`Credential` uses private fields with getters/setters. `VaultManager` exposes operations like `add`, `delete`, `search` instead of UI handling file logic directly.
+
+- Event-driven programming (for UI)  
+Simple explanation:  
+The program waits for user actions (button click, typing) and runs code when events happen.  
+Small example:  
+`button.setOnAction(e -> doSomething())`  
+Where this appears in this project:  
+All UI files (`SetupView`, `LoginView`, `DashboardView`, `AddCredentialDialog`, `ForgotPasswordController`).
+
+- JavaFX basics (used in this code)  
+Simple explanation:  
+JavaFX builds desktop UI with controls (Button, TextField, Label) and layout containers (VBox, HBox, BorderPane).  
+Small example:  
+Create `Scene`, set `Stage`, add controls to `VBox`.  
+Where this appears in this project:  
+Every UI class in `src/ui` and startup in `app.Main`.
+
+---
+
+1. PROJECT OVERVIEW
+
+- What this project does  
+It is a local desktop password manager. It stores credentials (service, username, password) in an encrypted vault file.
+
+- Main purpose  
+Protect user credentials with a master password and allow easy everyday operations (add/search/delete/copy/backup/restore).
+
+- High-level working (simple analogy)  
+Think of it like a locked diary:  
+- `auth.dat` stores lock information (not plain password).  
+- `vault.dat` stores encrypted diary content.  
+- You unlock once, then view and manage entries in the dashboard.
+
+---
+
+2. HOW THE PROGRAM RUNS (STARTUP FLOW)
+
+- Entry point  
+`src/app/Main.java` (`main()` calls `launch()`, JavaFX calls `start(Stage)`).
+
+- Step-by-step startup  
+1. Create `AuthManager` object.  
+2. Check `authExists()` (whether `auth.dat` exists).  
+3. If not exists: load `SetupView`.  
+4. If exists: load `LoginView`.  
+5. Apply stylesheet `src/resources/theme.css` by file path.  
+6. Set title and minimum window size.  
+7. Show stage.
+
+- Initial decision (setup vs login)  
+Decision is purely file-based: `auth.dat` existence.
+
+---
+
+3. STUDY FLOW (FOLLOW STRICTLY IN THIS ORDER)
+
+---
+
+3.1 Main.java (Startup Routing)
+
+- What it does  
+Starts the JavaFX app and decides first screen.
+
+- How it controls flow  
+Creates a `Scene` with either setup root or login root, then sets it on stage.
+
+- How it decides next screen  
+Uses `AuthManager.authExists()`.
+
+---
+
+3.2 SetupView + LoginView (Entry Flows)
+
+- How user creates master password (`SetupView`)  
+1. User enters master password and confirm password.  
+2. UI checks both are equal.  
+3. Calls `auth.createAuth(password)`.  
+4. Shows one-time recovery key in alert with text area.  
+5. Switches to login screen.
+
+- How login works (`LoginView`)  
+1. User enters master password.  
+2. Calls `auth.verifyPassword(password)`.  
+3. If valid, calls `auth.deriveVaultKey(password)`.  
+4. Creates `VaultManager` with derived key.  
+5. Opens `DashboardView`.  
+6. If migration created a new recovery key, shows it in warning alert.
+
+- UI interaction flow  
+Buttons use `setOnAction`, reveal buttons use mouse press/release events, forgot-password link opens `ForgotPasswordController.show(...)`.
+
+---
+
+3.3 AuthService (Core Authentication + Keys)
+
+- How password is handled  
+Passwords are normalized (trim + non-empty checks where required), then hashed with PBKDF2 using salt. Stored hash is compared during login.
+
+- How keys are generated/verified  
+1. Generate random VEK (`KeyManager.generateVek()`).  
+2. Generate recovery key (`KeyManager.generateRecoveryKey()`).  
+3. Derive access keys from master/recovery secret + salt (`deriveAccessKey`).  
+4. Encrypt/decrypt VEK with those access keys.
+
+- Why this is critical  
+This class controls authentication, lockout counters, password reset, migration, and vault key derivation. If this logic fails, security and access both fail.
+
+---
+
+3.4 DashboardView + AddCredentialDialog (User Actions)
+
+- What user sees after login  
+Dashboard with search field, Add/Backup/Restore buttons, and credential cards.
+
+- How credentials are added/viewed  
+- Add opens `AddCredentialDialog`.  
+- Dialog collects service/username/password and calls `manager.add(...)`.  
+- Dashboard renders list from `manager.getAll()`.
+
+- UI event handling  
+- Search text listener calls `refresh(manager.search(query))`.  
+- Delete button calls `manager.delete(c)`.  
+- Copy button places password in system clipboard.  
+- Hold button temporarily reveals masked password.
+
+---
+
+3.5 VaultManager (Business Logic)
+
+- Core logic of the app  
+Keeps in-memory credential list and performs add/delete/search/save/reload operations.
+
+- How data is managed internally  
+On construction, it loads data from vault service. Add/delete modify list then call `save()` immediately.
+
+- Connection between UI and storage  
+UI calls `VaultManager`; `VaultManager` calls `VaultService`; `VaultService` calls `VaultStorageService`.
+
+---
+
+3.6 VaultStorageService + CryptoService (Secure Storage)
+
+- How data is stored  
+`VaultStorageService.save` serializes `List<Credential>`, Base64-encodes it, encrypts it, then writes encrypted text to `vault.dat` atomically.
+
+- How encryption/decryption works  
+`CryptoService` uses:  
+- PBKDF2WithHmacSHA256 for key derivation  
+- AES/GCM/NoPadding for encryption/decryption  
+- Random 12-byte IV per encryption  
+- IV + ciphertext combined and Base64 encoded
+
+- Step-by-step flow: User Input -> Encryption -> File -> Decryption -> Display  
+1. User adds credential in UI.  
+2. UI calls `VaultManager.add(...)`.  
+3. Manager updates list and calls save.  
+4. Storage serializes list -> Base64 -> AES-GCM encrypts -> writes to `vault.dat`.  
+5. Later login loads vault: read file -> decrypt -> Base64 decode -> deserialize list.  
+6. Dashboard displays decrypted list entries.
+
+---
+
+3.7 BackupService (Backup/Restore)
+
+- How backup is created  
+`exportBackup()` copies `vault.dat` into `backup/` with timestamped filename and computes SHA-256 hash for metadata. Appends metadata line to `backup_index.tsv`.
+
+- How restore works  
+`listBackups()` provides available snapshots. User selects one in dashboard restore dialog. `restoreBackup(...)` copies selected backup file to `vault.dat`, then dashboard reloads data.
+
+- Why it exists  
+Provides local snapshot recovery in case current vault state needs rollback.
+
+---
+
+3.8 ForgotPasswordController (Recovery Reset)
+
+- How recovery/reset is handled  
+1. Opens modal dialog from login screen.  
+2. User enters recovery key + new password + confirmation.  
+3. Validates inputs and asks confirmation.  
+4. Runs reset in background JavaFX `Task`.  
+5. Backend verifies recovery key, unwraps VEK, rewraps with new master-derived key, updates auth file.  
+6. Shows success alert and closes dialog.
+
+- Limitations (if visible in code)  
+- Uses recovery key only; no secondary recovery factor.  
+- This cannot be fully determined from the code: whether UI-level password-strength policy is intentionally omitted or planned later (no explicit strength checks are implemented).
+
+---
+
+4. COMPLETE DATA FLOW (VERY IMPORTANT)
+
+Simple full flow:
+
+1. User Action  
+User types or clicks in UI (setup/login/add/delete/backup/restore/reset).
+
+2. UI Layer  
+JavaFX views capture event (`setOnAction`, listeners, mouse handlers).
+
+3. Auth Layer  
+For setup/login/reset, UI calls `AuthService` for verification, key derivation, lockout logic, recovery operations.
+
+4. VaultManager Layer  
+For credential operations, UI calls `VaultManager` methods (`add/delete/search/save/reload`).
+
+5. Crypto Layer  
+`CryptoService` encrypts/decrypts payloads and derives keys (via PBKDF2). `KeyManager` wraps/unwraps VEK.
+
+6. Storage Layer  
+`VaultStorageService` writes/reads encrypted vault file. `AuthService` writes/reads auth file. `BackupService` handles backup files + metadata.
+
+7. Back to UI  
+Loaded/decrypted credential list is rendered in dashboard cards; status and alerts show outcomes.
+
+---
+
+5. IMPORTANT FUNCTIONS EXPLAINED
+
+- `AuthService.createAuth(String password)`  
+What it does: Creates initial authentication + key structure.  
+Inputs: master password.  
+Outputs: generated recovery key string.  
+Logic: validate password -> generate VEK/recovery key/salts -> hash secrets -> derive access keys -> encrypt VEK twice -> save auth record.
+
+- `AuthService.verifyPassword(String password)`  
+What it does: Checks login password with lockout handling.  
+Inputs: user-entered password.  
+Outputs: boolean (true/false), may throw lockout error.  
+Logic: load auth record -> check lock timer -> hash input with stored salt -> compare -> update counters -> persist record.
+
+- `AuthService.deriveVaultKey(String password)`  
+What it does: Returns vault decryption key.  
+Inputs: master password.  
+Outputs: `SecretKey` (VEK).  
+Logic: load auth -> if V2, derive master access key and decrypt wrapped VEK -> if legacy, migrate then return new VEK.
+
+- `AuthService.resetMasterPasswordWithRecoveryKey(String recoveryKey, String newPassword)`  
+What it does: Resets master password using recovery key without re-encrypting vault with a new VEK.  
+Inputs: recovery key, new password.  
+Outputs: void (updates auth file).  
+Logic: validate and verify recovery -> decrypt VEK with recovery access key -> generate new master salt/hash -> rewrap VEK with new master access key -> save.
+
+- `VaultManager.add(String service, String user, String pass)`  
+What it does: Adds one credential and persists vault.  
+Inputs: service/user/password strings.  
+Outputs: void.  
+Logic: create `Credential` -> add to list -> call `save()`.
+
+- `VaultManager.search(String query)`  
+What it does: Case-insensitive search.  
+Inputs: query string.  
+Outputs: filtered `List<Credential>`.  
+Logic: iterate credentials -> match service or username contains query -> collect result.
+
+- `VaultStorageService.save(List<Credential>, SecretKey)`  
+What it does: Encrypts and writes vault file safely.  
+Inputs: credential list, vault key.  
+Outputs: void.  
+Logic: serialize list -> Base64 encode -> encrypt -> atomic write (temp + move).
+
+- `VaultStorageService.load(SecretKey)`  
+What it does: Reads and decrypts vault file.  
+Inputs: vault key.  
+Outputs: credential list.  
+Logic: if no file return empty list -> read encrypted line -> decrypt -> Base64 decode -> deserialize list.
+
+- `BackupService.exportBackup()`  
+What it does: Creates backup snapshot and metadata entry.  
+Inputs: none.  
+Outputs: `BackupEntry`.  
+Logic: ensure backup dir -> copy vault file -> compute SHA-256 -> append TSV metadata -> return entry.
+
+- `ForgotPasswordController.show(Stage, AuthManager)`  
+What it does: Opens reset dialog and executes reset flow.  
+Inputs: owner stage, auth manager.  
+Outputs: UI side effects (dialog/actions).  
+Logic: build dialog -> validate fields -> confirm -> run Task -> success/failure alerts/status.
+
+---
+
+6. COMMON CONFUSING AREAS
+
+- Encryption logic  
+Why confusing: There are two key concepts: access keys and VEK.  
+Clear view:  
+- Access keys come from master/recovery secrets.  
+- Access keys protect VEK.  
+- VEK protects vault data.
+
+- UI-controller interaction  
+Why confusing: There is no separate MVC controller file pattern everywhere.  
+Clear view:  
+UI classes directly attach event handlers and directly call service classes.
+
+- File handling  
+Why confusing: Different files have different formats.  
+Clear view:  
+- `auth.dat` = properties-style auth metadata.  
+- `vault.dat` = single encrypted payload string.  
+- `backup/*.enc` = copies of `vault.dat`.  
+- `backup_index.tsv` = plain metadata index.
+
+---
+
+7. LIMITATIONS OF CURRENT CODE
+
+(Only based on code)
+
+- No credential edit/update feature in dashboard (add/delete/search exist).  
+- No cloud sync or multi-device support.  
+- No multi-user account system.  
+- No explicit password-strength enforcement for master or credential passwords.  
+- Clipboard copy leaves password in system clipboard until OS/app replaces it.  
+- Stylesheet path is loaded as `file:src/resources/theme.css` (path-dependent runtime behavior).  
+- Most vault/login/backup operations are synchronous on UI thread except reset flow (which uses background Task).  
+- This cannot be fully determined from the code: expected maximum vault size and performance targets are not specified in code comments/config.
+
+---
+
+8. HOW TO IMPROVE (BEGINNER FRIENDLY)
+
+- Better structure  
+1. Introduce interfaces between UI and services for easier testing.  
+2. Separate UI view creation and action logic more cleanly.  
+3. Add unit/integration tests for auth, storage, backup, and migration.
+
+- Security improvements  
+1. Add master/credential password strength checks in UI/backend validation.  
+2. Add clipboard auto-clear timeout option.  
+3. Consider additional recovery protections (for example second factor) if project scope grows.
+
+- UI improvements  
+1. Add edit credential feature.  
+2. Improve user-facing error messages in all catch paths (avoid stack-trace-only paths).  
+3. Move heavy IO/crypto operations to background tasks to avoid UI freezes.
+
+---
+
+9. EXTRA BEGINNER NOTES (ADDED)
+
+9.1 Quick Class Responsibility Map
+- `Main`: starts app, chooses first screen.
+- `SetupView`: creates initial auth and recovery key.
+- `LoginView`: authenticates and enters dashboard.
+- `AuthService`: auth records, lockout, password reset, migration.
+- `KeyManager`: creates/unwraps cryptographic keys.
+- `CryptoService`: PBKDF2 + AES-GCM low-level operations.
+- `VaultManager`: in-memory credentials and operations.
+- `VaultStorageService`: encrypted save/load from `vault.dat`.
+- `DashboardView`: main actions after login.
+- `AddCredentialDialog`: add entry UI.
+- `BackupService`: backup index + restore mechanics.
+- `ForgotPasswordController`: recovery-key reset dialog flow.
+
+9.2 Real Files and Their Roles
+- `auth.dat`: auth and key metadata.
+- `vault.dat`: encrypted credential blob.
+- `backup/backup_index.tsv`: backup metadata table.
+- `backup/vault_backup_*.enc`: encrypted snapshot files.
+- `src/resources/theme.css`: app style rules.
+
+9.3 Practical Run Commands (from repository style)
+- Compile:
+  `javac --module-path /usr/share/openjfx/lib --add-modules javafx.controls -d out $(find src -name '*.java')`
+- Run:
+  `java --module-path /usr/share/openjfx/lib --add-modules javafx.controls -cp out app.Main`
+
+9.4 Suggested Study Exercises
+1. Trace setup flow by reading `SetupView` then `AuthService.createAuth` line-by-line.
+2. Add a temporary log message in `VaultManager.add` and observe when save happens.
+3. Corrupt `vault.dat` in a test copy and observe login/load error handling.
+4. Follow one backup entry from creation (`exportBackup`) to restore (`restoreBackup`).
+
+9.5 Debugging Checklist for Learners
+- If app opens setup every time: check current working directory and presence of `auth.dat`.
+- If login fails with correct password: inspect `auth.dat` for corruption or wrong environment path.
+- If backup fails: ensure `vault.dat` exists and write permissions are available.
+- If UI not opening in terminal session: JavaFX needs graphical desktop (`DISPLAY`).
+
+9.6 Security Understanding in One Minute
+- Password itself is not stored in plaintext.
+- Recovery key itself is not stored in plaintext.
+- Vault data is encrypted before disk write.
+- Key separation is used: access keys protect VEK; VEK protects vault.
+
+9.7 What Cannot Be Fully Determined from the Code
+- Formal product requirements beyond implemented behavior.
+- Intended scale limits (number of credentials/time targets).
+- Planned roadmap features not yet implemented.

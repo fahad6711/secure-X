@@ -27,7 +27,7 @@ public class LoginView {
 
     private HBox createTitleBar() {
 
-        Label title = new Label("PASSX");
+        Label title = new Label("SecureX");
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -54,7 +54,7 @@ public class LoginView {
         box.setMaxWidth(400);
         box.setFillWidth(true);
 
-        Label title = new Label("Secure X Vault");
+        Label title = new Label("SecureX");
 
         PasswordField password = new PasswordField();
         password.setPromptText("Master Password");

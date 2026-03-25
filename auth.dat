@@ -1,14 +1,14 @@
-#PassX auth data
-#Mon Mar 23 22:42:28 IST 2026
+#SecureX auth data
+#Wed Mar 25 09:24:40 IST 2026
 authVersion=2
-encryptedVekMaster=QRMCGXhEBi/ngTV7VwXief4aClasd1ZKnBaDX0xzDh1M8amF4/bwbMDKSpTF7QfA
+encryptedVekMaster=fJHZuRQTUfAScApr+8FLmgvYAeHG9M9Hsrq7tHZxVGbjP9qwHfbV1EV54oF41IEO
 encryptedVekRecovery=tFu5kvnpnv1f67LoZEMBSm/btfJ3GcdkFzCIW+YL3sh5/t8rckbpYAnxW4v/nW5k
 failedPasswordAttempts=0
 failedRecoveryAttempts=0
-ivMaster=4Ov+sWkrFEmHsZBG
+ivMaster=WsLYk4Bfi4dv3PBZ
 ivRecovery=2uw0nt+JXg+sm4L8
 lockUntilEpochMs=0
-masterPasswordHash=j5p3zaLZitoVhRhsQlqy9/l++Grt/YrpffOZvExzrIg\=
+masterPasswordHash=dbmQuSM24FbDhugHNnqLFZdE7rGmi4CnXiBNu59Gnjc\=
 recoveryKeyHash=6To+GrGXnrkReV02pan7Ek9qGSszWRp0bs650jq9NDI\=
-saltMaster=ginr08fDzE94OSCTgQCNVg\=\=
+saltMaster=pyrxdo/1p8qF+QRU8j79QQ\=\=
 saltRecovery=sImghJMGCG0VXviyW8n55Q\=\=

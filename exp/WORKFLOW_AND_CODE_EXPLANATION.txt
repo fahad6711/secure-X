@@ -1,0 +1,155 @@
+SecureX WORKFLOW + CODE EXPLANATION (FROM SCRATCH)
+
+1) What this app is
+- SecureX is a local desktop password manager built in Java + JavaFX.
+- It stores encrypted credentials in `vault.dat`.
+- It stores authentication and key-wrapping data in `auth.dat`.
+
+2) End-to-end workflow (simple)
+
+Step 1: App starts
+- Entry point: `app.SecureXApp`.
+- It checks if `auth.dat` exists.
+- If missing: opens Setup screen.
+- If present: opens Login screen.
+
+Step 2: First-time setup (only once)
+- UI: `ui.SetupView`.
+- User enters master password + confirm.
+- `AuthService.createAuth(password)` does:
+  - Generate VEK (Vault Encryption Key).
+  - Generate recovery key.
+  - Create salts.
+  - Hash master and recovery secrets (PBKDF2).
+  - Derive wrapping keys.
+  - Encrypt (wrap) VEK with both wrapping keys.
+  - Save all auth data to `auth.dat`.
+- Recovery key is shown once in an alert.
+
+Step 3: Login
+- UI: `ui.LoginView`.
+- User enters master password.
+- `AuthService.verifyPassword(password)` checks hash match.
+- If valid: `AuthService.deriveVaultKey(password)` unwraps the VEK.
+- App creates `VaultManager` with that key.
+- Dashboard opens.
+
+Step 4: Dashboard usage
+- UI: `ui.DashboardView`.
+- Features:
+  - Search credentials (service/username contains query).
+  - Add credential.
+  - Delete credential.
+  - Hold-to-reveal password.
+  - Copy password to clipboard.
+  - Backup vault.
+  - Restore backup.
+
+Step 5: Add credential
+- UI dialog: `ui.AddCredentialDialog`.
+- User enters service, username, password.
+- Optional generated password from `security.PasswordGenerator`.
+- `VaultManager.add(...)` adds in memory and saves encrypted vault.
+
+Step 6: Save/load vault
+- `storage.VaultStorageService` handles file persistence.
+- Save path:
+  - Serialize credential list.
+  - Base64 encode bytes.
+  - Encrypt with AES-GCM.
+  - Write to `vault.dat` atomically.
+- Load path:
+  - Read encrypted string from `vault.dat`.
+  - Decrypt.
+  - Base64 decode.
+  - Deserialize to `List<Credential>`.
+
+Step 7: Backup and restore
+- `backup.BackupService`:
+  - Backup: copy `vault.dat` to `backup/vault_backup_<timestamp>.enc`.
+  - Write metadata in `backup/backup_index.tsv`.
+  - Restore: copy selected backup file over `vault.dat`.
+
+Step 8: Forgot password flow
+- UI: `ui.ForgotPasswordController`.
+- User provides recovery key + new master password.
+- `AuthService.resetMasterPasswordWithRecoveryKey(...)`:
+  - Verify recovery key hash.
+  - Unwrap existing VEK using recovery-derived key.
+  - Re-wrap same VEK with new master-derived key.
+  - Update `auth.dat`.
+- Vault data remains usable (same VEK).
+
+3) Code structure (quick map)
+
+- `src/app.SecureXApp.java`
+  - Startup routing and scene initialization.
+
+- `src/ui/SetupView.java`
+  - First-run setup UI.
+
+- `src/ui/LoginView.java`
+  - Login UI and transition to dashboard.
+
+- `src/ui/DashboardView.java`
+  - Main credential operations, backup/restore UI.
+
+- `src/ui/AddCredentialDialog.java`
+  - Dialog for adding credentials.
+
+- `src/ui/ForgotPasswordController.java`
+  - Recovery-key-based master password reset dialog.
+
+- `src/auth/AuthService.java`
+  - Auth file lifecycle, password/recovery verification, lockout, migration, key derivation.
+
+- `src/auth/AuthManager.java`
+  - Thin compatibility wrapper over `AuthService`.
+
+- `src/crypto/CryptoService.java`
+  - PBKDF2 key derivation, AES-GCM encrypt/decrypt, salt/IV helpers.
+
+- `src/security/KeyManager.java`
+  - Generate VEK/recovery key, wrap/unwrap VEK.
+
+- `src/security/PasswordGenerator.java`
+  - Random password generation utility.
+
+- `src/service/VaultManager.java`
+  - In-memory credential list + add/delete/search/save/reload.
+
+- `src/storage/VaultService.java`
+  - Key-bound vault operations (load/save).
+
+- `src/storage/VaultStorageService.java`
+  - Low-level encrypted file read/write.
+
+- `src/storage/Credential.java`
+  - Serializable credential model.
+
+- `src/backup/BackupService.java`
+  - Backup export/list/restore and hash metadata.
+
+4) Data files used
+- `auth.dat`: auth and key-wrapping properties.
+- `vault.dat`: encrypted serialized credential list.
+- `backup/*.enc`: vault backup snapshots.
+- `backup/backup_index.tsv`: backup metadata.
+
+5) Crypto in plain words
+- Master password is not stored.
+- Recovery key is not stored in plaintext.
+- Vault is encrypted with a random VEK.
+- VEK is encrypted (wrapped) by keys derived from:
+  - master password
+  - recovery key
+- This lets password reset happen without re-encrypting vault data with a new random key.
+
+6) Minimal run workflow (manual)
+- Compile:
+  javac --module-path /usr/share/openjfx/lib --add-modules javafx.controls -d out $(find src -name '*.java')
+- Run:
+  java --module-path /usr/share/openjfx/lib --add-modules javafx.controls -cp out app.SecureXApp
+
+7) One-line mental model
+- "Setup creates auth + keys, login unlocks VEK, dashboard edits in-memory list, and every change is encrypted back to disk."

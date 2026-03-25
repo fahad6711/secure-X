@@ -1,0 +1,115 @@
+SecureX Viva Questions (Easy to Hard)
+Total: 100 Questions
+Distribution: Easy (34), Medium (33), Hard (33)
+
+====================
+EASY (1-34)
+====================
+1. What is SecureX, and what problem does it solve?
+2. Why do we need a password manager in daily life?
+3. Which programming language is used to build this project?
+4. What is JavaFX, and why is it used here?
+5. What is the role of `app.SecureXApp` in this project?
+6. What is the purpose of the master password?
+7. What happens during first-run setup?
+8. What is stored in `auth.dat`?
+9. What is stored in `vault.dat`?
+10. What is the difference between `auth.dat` and `vault.dat`?
+11. What does the login screen do?
+12. What features are available on the dashboard?
+13. What is the purpose of the password generator feature?
+14. Why should generated passwords be random and long?
+15. What is a security question, and why is it added?
+16. What is the use of the “Forgot Password” flow?
+17. What is the purpose of the Add Credential dialog?
+18. What fields are usually present in a credential entry?
+19. How does search improve usability in this app?
+20. Why is clipboard copy functionality useful?
+21. What is the purpose of temporary password reveal (Hold)?
+22. Why is deleting credentials a necessary feature?
+23. What is meant by encrypting the vault?
+24. Which algorithm mode is used for encryption in this project?
+25. What is PBKDF2 in simple terms?
+26. Why is salting important when storing password-related hashes?
+27. What is a backup, and why do we need backups?
+28. What is stored in the `backup/` folder?
+29. What is `backup_index.tsv` used for?
+30. What does SHA-256 checksum verify in backups?
+31. What are Java packages used in this project?
+32. Why is code separated into `ui`, `auth`, `crypto`, `storage`, and `service`?
+33. What are the basic system requirements to run SecureX?
+34. What are the known limitations currently mentioned in the project?
+
+====================
+MEDIUM (35-67)
+====================
+35. Explain the complete login flow from user input to authentication result.
+36. How does SecureX derive cryptographic keys from the master password?
+37. Why is PBKDF2 preferred over a direct hash for password-based keys?
+38. What security properties does AES-GCM provide?
+39. Why is nonce/IV management critical in AES-GCM?
+40. How would you explain authenticated encryption to a beginner?
+41. What can go wrong if the same IV is reused with AES-GCM?
+42. How does SecureX protect against tampering of encrypted vault data?
+43. What design trade-offs exist in storing data in local files instead of a database?
+44. What is the responsibility of `AuthService` compared to `AuthManager`?
+45. What is the role of `VaultService` and `VaultStorageService`?
+46. Why is a `VaultManager` layer useful in this architecture?
+47. How would you describe the separation of concerns in this codebase?
+48. What input validation checks should be applied before saving a credential?
+49. How can duplicate credential entries be detected and handled?
+50. What usability and security balance is needed for password reveal/copy actions?
+51. What risks come from keeping passwords in clipboard memory?
+52. How should the app behave when `vault.dat` is missing or corrupted?
+53. How should the app handle failure while reading `auth.dat`?
+54. What exception-handling strategy is suitable for crypto and file I/O layers?
+55. Why should expensive crypto/file operations avoid running on the JavaFX UI thread?
+56. What user-visible problems occur if the UI thread is blocked?
+57. How can backups be restored safely without data loss?
+58. Why should backup metadata include timestamp, size, and checksum?
+59. What is the purpose of module declarations in `module-info.java`?
+60. Why does JavaFX app packaging often require module-path setup?
+61. How would you secure file permissions for `auth.dat` and `vault.dat`?
+62. What are the pros and cons of using serialized object storage for credentials?
+63. How would you test the password generator for quality and correctness?
+64. Which unit tests are most important for `CryptoService`?
+65. Which integration tests are needed for end-to-end login + vault operations?
+66. What metrics or logs would help debug production issues in this app?
+67. If you had one sprint, what medium-priority improvements would you ship first?
+
+====================
+HARD (68-100)
+====================
+68. Design a threat model for SecureX: assets, attackers, entry points, and trust boundaries.
+69. What attacks are still possible if an attacker steals both `auth.dat` and `vault.dat`?
+70. How would you estimate offline brute-force resistance of the current KDF settings?
+71. What factors should determine PBKDF2 iteration count in 2026 hardware conditions?
+72. Compare PBKDF2 with Argon2id for this use case and justify a migration decision.
+73. How would you implement KDF parameter versioning for backward compatibility?
+74. How can you rotate encryption keys without forcing users to re-enter all credentials?
+75. Propose a secure format/version header for encrypted vault files.
+76. How would you prevent rollback attacks using old but valid backup files?
+77. How can backup authenticity be verified beyond checksum integrity?
+78. Would you use HMAC, AEAD-only, or signatures for backup verification, and why?
+79. How would you design secure in-memory handling to reduce plaintext password lifetime?
+80. What are practical mitigations for memory scraping risks in JVM applications?
+81. How should the app respond to repeated failed logins while remaining user-friendly?
+82. Design an account recovery strategy that minimizes lockout and abuse risk.
+83. What are the security implications of storing security question answers, even hashed?
+84. How would you redesign recovery to avoid weak security questions entirely?
+85. How would you add TOTP-based second factor in an offline desktop architecture?
+86. Describe a migration plan from monolith packages to a plugin-friendly architecture.
+87. How would you make all I/O and crypto flows asynchronous without breaking UX?
+88. Propose a concurrency model to avoid race conditions during backup and vault writes.
+89. How would you guarantee atomic writes and crash-safe persistence for `vault.dat`?
+90. Design a robust corruption-recovery workflow with minimal user data loss.
+91. How would you build deterministic, reproducible crypto tests with fixed vectors?
+92. What static/dynamic analysis tools would you integrate into CI for this Java project?
+93. How would you harden the build and release pipeline against supply-chain attacks?
+94. If converting to cross-platform installers, what security checks must be enforced?
+95. How would you securely support import/export (CSV/JSON) without leaking secrets?
+96. Propose an audit logging approach that preserves privacy yet supports forensics.
+97. How would you evaluate compliance readiness (GDPR/local data laws) for this app?
+98. If a vulnerability is found in AES-GCM implementation usage, how would you do incident response?
+99. What architectural changes are required to support multi-user shared vaults securely?
+100. If SecureX needed cloud sync, design end-to-end encryption with conflict resolution and key management.

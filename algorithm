@@ -1,0 +1,208 @@
+Detected from codebase:
+- Programming Language: Java (JavaFX)
+- Project Type: JavaFX Desktop App
+- Entry Point: src/app/Main.java
+
+1. HIGH-LEVEL ALGORITHM
+1. Start application (Main.main -> Application.launch).
+2. In Main.start(stage):
+   - Create AuthManager.
+   - IF auth.dat does not exist (authExists == false) -> load SetupView.
+   - ELSE -> load LoginView.
+3. Show primary stage with theme and window constraints.
+4. Setup path (SetupView):
+   - User enters master + confirmation.
+   - IF mismatch/empty -> show error.
+   - ELSE AuthService.createAuth(password):
+     - Generate VEK (vault encryption key).
+     - Generate recovery key.
+     - Salt+hash master and recovery secrets.
+     - Encrypt VEK twice (master-derived key + recovery-derived key).
+     - Save V2 auth record to auth.dat.
+   - Show recovery key alert.
+   - Switch scene root to LoginView.
+5. Login path (LoginView):
+   - User submits master password.
+   - verifyPassword checks lockout, compares PBKDF2 hash, updates attempt counters.
+   - IF invalid -> status error.
+   - IF valid:
+     - deriveVaultKey(password):
+       - If V2 auth -> decrypt stored encrypted VEK with master access key.
+       - If legacy auth -> migrate:
+         - Decrypt existing vault with old key.
+         - Generate new VEK + recovery key.
+         - Re-encrypt vault with new VEK.
+         - Upgrade auth.dat to V2.
+         - Keep rollback backup if migration fails.
+     - Create VaultManager(key) -> load credentials from vault.dat.
+     - Open DashboardView.
+6. Dashboard runtime:
+   - Render credentials list.
+   - Search box filters in-memory list.
+   - Add credential dialog -> optional generated password -> manager.add -> save encrypted vault.
+   - Delete credential -> manager.delete -> save encrypted vault.
+   - Backup button -> copy vault.dat into backup/ + append metadata index.
+   - Restore button -> choose backup -> confirm overwrite -> copy selected backup over vault.dat -> reload manager list.
+7. Forgot password flow (from login):
+   - Open modal dialog.
+   - Validate recovery key + new password.
+   - Confirm action.
+   - Run background task:
+     - Verify recovery key.
+     - Decrypt VEK using recovery key.
+     - Re-wrap VEK with new master password and new master salt/hash.
+     - Save updated auth.dat.
+8. End when user closes window/stage.
+
+2. MODULE-WISE BREAKDOWN
+- app.Main
+  - Responsibility: App bootstrap and first screen routing.
+  - Inputs/Outputs: Reads auth.dat existence; outputs initial scene.
+  - Logic: First-run setup vs login branch.
+
+- auth.AuthService / AuthManager
+  - Responsibility: Authentication state, hashing, lockouts, recovery reset, legacy migration.
+  - Inputs/Outputs: Input master/recovery secrets; reads/writes auth.dat; outputs auth verdict + vault key.
+  - Logic: PBKDF2 hash verification, failed-attempt counters, V1/legacy parse, V2 persistence, migration rollback.
+
+- security.KeyManager
+  - Responsibility: Key lifecycle helpers.
+  - Inputs/Outputs: Secrets/salts <-> AES keys/VEK ciphertext envelopes.
+  - Logic: Generate VEK/recovery key, derive wrapping keys, encrypt/decrypt VEK.
+
+- crypto.CryptoService
+  - Responsibility: Encryption primitives.
+  - Inputs/Outputs: Plaintext/bytes + key <-> Base64 ciphertext.
+  - Logic: PBKDF2 key derivation, AES-GCM encrypt/decrypt, IV+cipher packing.
+
+- storage.VaultStorageService / VaultService
+  - Responsibility: Persistent vault I/O.
+  - Inputs/Outputs: List<Credential> <-> encrypted vault.dat.
+  - Logic: Java object serialization -> Base64 -> AES-GCM; atomic file replace; load/decrypt/deserialize.
+
+- service.VaultManager
+  - Responsibility: In-memory credential operations + persistence trigger.
+  - Inputs/Outputs: UI calls in, credential lists out, save/reload side effects.
+  - Logic: add/delete/search/getAll/save/reload.
+
+- ui.SetupView, ui.LoginView, ui.DashboardView, ui.AddCredentialDialog, ui.ForgotPasswordController
+  - Responsibility: User-driven workflows and event handlers.
+  - Inputs/Outputs: User actions <-> service calls/alerts/UI state updates.
+  - Logic: Event-driven controls for auth, credential CRUD, backup/restore, reset.
+
+- backup.BackupService
+  - Responsibility: Vault backup snapshots and restore.
+  - Inputs/Outputs: vault.dat <-> backup/vault_backup_*.enc + backup_index.tsv.
+  - Logic: Copy file, compute SHA-256, append/read metadata, restore selected snapshot.
+
+3. CONTROL FLOW
+- Conditions:
+  - if !authExists -> setup else login.
+  - if verifyPassword == false -> reject login.
+  - if auth format == V2 use VEK path else perform migration.
+  - Lockout checks based on lockUntilEpochMs.
+  - Recovery reset requires configured recovery fields + successful verification.
+  - Restore requires backup list non-empty + user selection + confirmation.
+
+- Loops:
+  - Iterate credentials for search/filter and UI card rendering.
+  - File I/O loops for backup copy and hash digest.
+  - Password generator loop for fixed length output.
+
+- Event-driven flows:
+  - Button/field listeners in JavaFX (onAction, onMousePressed/Released).
+  - Search text listener triggers live filtered refresh.
+  - Forgot-password reset uses async Task + success/failure callbacks.
+
+4. DATA FLOW
+- Auth data:
+  - User secret -> PBKDF2 hash + salt -> auth.dat (Properties).
+  - V2 stores encrypted VEK blobs (encryptedVekMaster, encryptedVekRecovery) + IVs.
+  - Failed-attempt and lockout counters persisted in auth.dat.
+
+- Vault data:
+  - Credential list (memory) -> Java serialization bytes -> Base64 string -> AES-GCM ciphertext -> vault.dat.
+  - Reverse path on load.
+
+- Backup data:
+  - vault.dat copied to backup/vault_backup_*.enc.
+  - Metadata appended/read from backup/backup_index.tsv.
+  - Restore copies chosen backup back to vault.dat.
+
+- Runtime state:
+  - VaultManager.credentials is in-memory source for search/render until saved/reloaded.
+  - Clipboard receives plaintext password on Copy action.
+
+5. SIMPLIFIED PSEUDOCODE
+START
+  launch JavaFX app
+  auth = AuthManager()
+
+  IF auth.dat missing
+    show SetupView
+  ELSE
+    show LoginView
+
+  ON SetupView.create:
+    validate master + confirm
+    recoveryKey = auth.createAuth(master)
+    show recovery key
+    switch to LoginView
+
+  ON LoginView.login:
+    IF auth.verifyPassword(master) == false
+      show error
+      RETURN
+    key = auth.deriveVaultKey(master)   // may migrate legacy auth+vault
+    IF migration produced recovery key
+      show one-time migration key
+    manager = VaultManager(key)
+    show DashboardView(manager)
+
+  ON Dashboard.search(text):
+    render manager.search(text)
+
+  ON Dashboard.add:
+    collect service/user/pass (optionally generate pass)
+    manager.add(...)
+    render manager.getAll()
+
+  ON Dashboard.delete(credential):
+    manager.delete(credential)
+    render manager.getAll()
+
+  ON Dashboard.backup:
+    BackupService.exportBackup()
+    show success/error
+
+  ON Dashboard.restore:
+    list = BackupService.listBackups()
+    choose backup + confirm
+    BackupService.restoreBackup(selected)
+    manager.reload()
+    render manager.getAll()
+
+  ON LoginView.forgotPassword:
+    show recovery reset dialog
+    validate recovery/new passwords
+    auth.resetMasterPasswordWithRecoveryKey(recovery, newMaster)
+
+END when window closes
+
+6. OPTIONAL (STATE / USER ACTION SEQUENCE)
+- UI state transitions:
+  - AppStart -> (SetupView | LoginView) -> DashboardView.
+  - LoginView -> ForgotPasswordDialog (modal) -> back to LoginView.
+  - DashboardView remains main state with modal add/restore dialogs.
+
+- User action -> system response:
+  - Create Vault -> auth record + recovery key generated.
+  - Login -> key derivation + vault decrypt/load.
+  - Add/Delete -> memory update + encrypted file rewrite.
+  - Backup -> snapshot file + metadata.
+  - Restore -> overwrite vault + reload view model.
+  - Reset password -> rewrap existing VEK with new master key.
+
+Unclear/incomplete logic noted:
+- Legacy auth parser expects 5 colon-separated parts but only uses first two; legacy format details are ambiguous.
+- Add/Delete error handling in UI mostly logs/alerts minimally; some failures can be silent to user.
